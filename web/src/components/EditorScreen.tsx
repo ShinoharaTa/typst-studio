@@ -491,14 +491,19 @@ export function EditorScreen({ route }: { route: EditRoute }) {
                 // 記事以外のファイルを開いた後、記事のファイルへ戻る
                 // 見た目は小さいピルのまま、押せる範囲を 44px 近くまで広げる
                 <BadgeButton
-                  className="article-pill min-w-0"
+                  className="article-pill min-w-0 max-w-[40%]"
                   onClick={() => navigate({ ...routeRef.current, file: article })}
                   aria-label={`記事 ${articleName.name} のファイルへ戻る`}
                 >
                   <span className="truncate">記事: {articleName.name}</span>
                 </BadgeButton>
               )}
-              {git && <GitBadge git={git} compact />}
+              {/* 記事へ戻る操作と保存警告を先に確保し、Git は残り幅で表示する（2 ペインでも同じ）。 */}
+              {git && (
+                <span className="@container/git flex min-w-0 flex-1 overflow-hidden">
+                  <GitBadge git={git} compact />
+                </span>
+              )}
               {saveAlert && (
                 <Badge variant="destructive" className={`save-state save-${saveAlert} flex-none`}>
                   {SAVE_ALERT[saveAlert]}

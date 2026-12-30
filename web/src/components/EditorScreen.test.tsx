@@ -32,7 +32,7 @@ async function fakeFetch(input: string, init: RequestInit = {}): Promise<Respons
   const url = new URL(input, "http://studio.test");
   const method = init.method ?? "GET";
   if (url.pathname === "/api/projects")
-    return json(200, [{ name: "sample-book", branch: "main", detached: false, head: "0", uncommitted: 0, unpushed: 0, upstream: "origin/main" }]);
+    return json(200, [{ name: "sample-book", branch: "main", detached: false, head: "0", uncommitted: 1, unpushed: 1, upstream: "origin/main" }]);
   if (url.pathname === "/api/preview/status" || url.pathname === "/api/preview/start") return json(200, STOPPED);
   if (url.pathname.endsWith("/profiles")) return json(200, { profiles: [], default: null });
   if (url.pathname.endsWith("/articles")) return json(200, [{ path: "a.typ" }, { path: "b.typ" }]);
@@ -391,6 +391,29 @@ describe("leaving the editor", () => {
 describe("save state", () => {
   const saveBtn = () => host.querySelector<HTMLButtonElement>(".tb-save")!;
   const clickSave = () => act(async () => saveBtn().click());
+
+  it("reserves the article action and save warning before sizing Git counts to the remaining header width", async () => {
+    const article = "a-very-long-article-name.typ";
+    files[article] = { content: "= Long\n", rev: "long" };
+    await openEditor(article);
+    await go(`#/p/sample-book/edit/${article}?file=b.typ`);
+    await until(() => docText() === "= B\n", "b opened");
+    const sub = host.querySelector(".topbar-sub")!;
+    expect(sub.querySelector(".article-pill")?.classList.contains("max-w-[40%]")).toBe(true);
+    expect(sub.querySelector(".save-state")).toBeNull();
+    type("X");
+    putReply = () => {
+      throw new TypeError("Failed to fetch");
+    };
+    await clickSave();
+    await until(() => !!sub.querySelector(".save-error"), "save warning");
+    expect(sub.querySelector(".save-error")?.classList.contains("flex-none")).toBe(true);
+    const git = [...sub.children].find((el) => el.classList.contains("@container/git"))!;
+    expect([...git.classList]).toEqual(expect.arrayContaining(["flex-1", "min-w-0", "overflow-hidden"]));
+    const counts = [...git.querySelectorAll("[data-slot=badge]")].filter((el) => el.classList.contains("@max-[160px]/git:hidden"));
+    expect(counts.map((el) => el.textContent)).toEqual(["変更 1", "未 push 1"]);
+    expect(git.textContent).toContain("main");
+  });
 
   it("shows a failed write on Save and in the header, and keeps it while typing on until a save succeeds", async () => {
     await openEditor();

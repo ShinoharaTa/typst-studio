@@ -11,6 +11,8 @@ export function GitBadge({ git, compact = false }: { git: Git; compact?: boolean
   if (git.gitError && git.branch === null) return <Badge variant="destructive">Git: 読めません</Badge>;
   const branch = git.detached ? `(detached ${git.head?.slice(0, 7) ?? ""})` : (git.branch ?? "—");
   const unpushed = git.upstream === null ? (compact ? null : "upstream 無し") : `未 push ${git.unpushed ?? "?"}`;
+  // 編集ヘッダの残り幅が狭いときは、件数を省いてブランチ名だけを残す。
+  const countClass = compact ? "flex-none @max-[160px]/git:hidden" : "flex-none";
   return (
     <span className={cn("inline-flex min-w-0 items-center gap-1", compact ? "flex-nowrap" : "flex-wrap")}>
       {compact ? (
@@ -22,11 +24,11 @@ export function GitBadge({ git, compact = false }: { git: Git; compact?: boolean
           {branch}
         </Badge>
       )}
-      <Badge variant={git.uncommitted ? "warning" : "plain"} className="flex-none">
+      <Badge variant={git.uncommitted ? "warning" : "plain"} className={countClass}>
         {compact ? `変更 ${git.uncommitted ?? "?"}` : `未コミット ${git.uncommitted ?? "?"}`}
       </Badge>
       {unpushed && (
-        <Badge variant={git.unpushed ? "warning" : "plain"} className="flex-none">
+        <Badge variant={git.unpushed ? "warning" : "plain"} className={countClass}>
           {unpushed}
         </Badge>
       )}
