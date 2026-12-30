@@ -32,7 +32,7 @@ async function fakeFetch(input: string, init: RequestInit = {}): Promise<Respons
   const url = new URL(input, "http://studio.test");
   const method = init.method ?? "GET";
   if (url.pathname === "/api/projects")
-    return json(200, [{ name: "sample-book", branch: "main", detached: false, head: "0", uncommitted: 0, unpushed: 0, upstream: "origin/main" }]);
+    return json(200, [{ name: "sample-book", branch: "main", detached: false, head: "0", uncommitted: 1, unpushed: 1, upstream: "origin/main" }]);
   if (url.pathname === "/api/preview/status" || url.pathname === "/api/preview/start") return json(200, STOPPED);
   if (url.pathname.endsWith("/profiles")) return json(200, { profiles: [], default: null });
   if (url.pathname.endsWith("/articles")) return json(200, [{ path: "a.typ" }, { path: "b.typ" }]);
@@ -180,6 +180,17 @@ describe("leaving the editor", () => {
     expect(host.querySelector(".cm-editor")).not.toBeNull();
     expect(docText()).toBe("X= A\n");
     expect(window.location.hash).toBe("#/p/sample-book/edit/a.typ");
+    // 開いた直後のフォーカスはダイアログ本体（どちらのボタンも内容を捨てるので、ボタンには当てない）
+    const dialog = document.querySelector<HTMLElement>("[data-slot=alert-dialog]")!;
+    await until(() => document.activeElement === dialog, "focus on the dialog");
+    expect(document.activeElement?.tagName).not.toBe("BUTTON");
+  });
+
+  it("shrinks the tab labels to caption while the keyboard is shown, only in one-pane", async () => {
+    await openEditor();
+    const tabs = [...host.querySelectorAll<HTMLElement>(".view-tabs .tab")];
+    expect(tabs.length).toBe(4);
+    for (const t of tabs) expect(t.className.split(" ")).toEqual(expect.arrayContaining(["kb:text-caption", "kb:flex-auto"]));
   });
 
   it("stays on the editor when the save fails on the network", async () => {
@@ -204,7 +215,7 @@ describe("leaving the editor", () => {
     await go("#/p/sample-book");
     root = createRoot(host);
     await act(async () => root!.render(<App />));
-    await until(() => !!host.querySelector(".list-row"), "article list");
+    await until(() => !!host.querySelector("[data-slot=list-item]"), "article list");
     await go("#/p/sample-book/edit/a.typ");
     await until(() => !!host.querySelector(".cm-editor") && docText() === "= A\n", "file loaded");
     const len = window.history.length;
@@ -295,6 +306,8 @@ describe("leaving the editor", () => {
     await openEditor();
     expect(host.querySelectorAll(".view-tabs")).toHaveLength(1);
     expect(tabLabels(host.querySelector(".topbar .view-tabs"))).toEqual(["プレビュー", "本", "画像"]);
+    // 2 ペインではキーボード表示中もタブの文字を小さくしない
+    for (const t of host.querySelectorAll(".view-tabs .tab")) expect(t.className).not.toContain("kb:text-caption");
   });
 
   const tabButton = (label: string) => [...host.querySelectorAll<HTMLButtonElement>(".tab")].find((b) => b.textContent === label)!;
@@ -378,6 +391,29 @@ describe("leaving the editor", () => {
 describe("save state", () => {
   const saveBtn = () => host.querySelector<HTMLButtonElement>(".tb-save")!;
   const clickSave = () => act(async () => saveBtn().click());
+
+  it("reserves the article action and save warning before sizing Git counts to the remaining header width", async () => {
+    const article = "a-very-long-article-name.typ";
+    files[article] = { content: "= Long\n", rev: "long" };
+    await openEditor(article);
+    await go(`#/p/sample-book/edit/${article}?file=b.typ`);
+    await until(() => docText() === "= B\n", "b opened");
+    const sub = host.querySelector(".topbar-sub")!;
+    expect(sub.querySelector(".article-pill")?.classList.contains("max-w-[40%]")).toBe(true);
+    expect(sub.querySelector(".save-state")).toBeNull();
+    type("X");
+    putReply = () => {
+      throw new TypeError("Failed to fetch");
+    };
+    await clickSave();
+    await until(() => !!sub.querySelector(".save-error"), "save warning");
+    expect(sub.querySelector(".save-error")?.classList.contains("flex-none")).toBe(true);
+    const git = [...sub.children].find((el) => el.classList.contains("@container/git"))!;
+    expect([...git.classList]).toEqual(expect.arrayContaining(["flex-1", "min-w-0", "overflow-hidden"]));
+    const counts = [...git.querySelectorAll("[data-slot=badge]")].filter((el) => el.classList.contains("@max-[160px]/git:hidden"));
+    expect(counts.map((el) => el.textContent)).toEqual(["変更 1", "未 push 1"]);
+    expect(git.textContent).toContain("main");
+  });
 
   it("shows a failed write on Save and in the header, and keeps it while typing on until a save succeeds", async () => {
     await openEditor();
